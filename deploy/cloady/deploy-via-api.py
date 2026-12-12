@@ -140,6 +140,8 @@ def build_values(cfg: dict) -> dict:
         # GLM-4.5-Flash thinks by default (slow / times out); disable it explicitly.
         "LLM_EXTRA_JSON": '{"thinking":{"type":"disabled"}}',
         "LLM_JSON_MODE": "false",
+        # Free Zhipu tier rate-limits concurrent calls (1305 / 1302); one analyzer at a time.
+        "AIHOT_ANALYZE_CONCURRENCY": "1",
         "COLLECT_ENABLED": "true",
         "MODEL_CALLS_ENABLED": "true",
         "INGEST_RATE_LIMIT": "10",
@@ -223,6 +225,19 @@ def main():
 
     url = next((e.get("url") for e in app.get("endpoints", []) if e.get("protocol") == "http"), None)
     print("app url:", url)
+
+    # Every absolute link the app emits (daily reports, feeds, OG, v1 API) uses SITE_URL. The
+    # CLOADY_PRIMARY_URL fallback in start-cloady.sh is not injected at runtime, so set it here.
+    if url:
+        st, d = api(token, "GET", f"/workspaces/{slug}/apps/{args.name}/vars")
+        if st == 200:
+            found = next((v for v in d.get("vars", []) if v.get("key") == "SITE_URL"), None)
+            if found:
+                st2, _ = api(token, "PATCH", f"/workspaces/{slug}/apps/{args.name}/vars/{found['id']}", {"value": url})
+                print("SITE_URL updated:", st2)
+            else:
+                st2, _ = api(token, "POST", f"/workspaces/{slug}/apps/{args.name}/vars", {"key": "SITE_URL", "value": url, "isSecret": False})
+                print("SITE_URL created:", st2)
 
     # Poll status until running/error.
     for i in range(30):
