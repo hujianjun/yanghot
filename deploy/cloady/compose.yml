@@ -9,8 +9,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: aihot
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aihot}
       POSTGRES_DB: aihot
+      # POSTGRES_PASSWORD comes from the app's Settings -> Environment (injected into every service).
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
@@ -30,10 +30,10 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     command: ["sh", "scripts/start-cloady.sh"]
-    # Secrets (LLM_API_KEY, CRON_SECRET, POSTGRES_PASSWORD) are set in Cloady UI → Settings → Environment.
+    # Secrets (LLM_API_KEY, CRON_SECRET, POSTGRES_PASSWORD, DATABASE_URL) are set in
+    # Cloady UI -> Settings -> Environment and injected into every service of the app.
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgres://aihot:${POSTGRES_PASSWORD:-aihot}@db:5432/aihot
       AIHOT_DATA_DIR: /data
       API_HOST: 0.0.0.0
       API_PORT: "3000"

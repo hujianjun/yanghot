@@ -30,8 +30,10 @@ CRON_SECRET=<随机 32+ 字符>
 
 注意：
 
-- `DATABASE_URL` 由 compose 注入指向服务名 `db`，**不要在 UI 里覆盖**成公网地址；
-  在 UI 里只需填 `POSTGRES_PASSWORD`，compose 会自动拼出内部连接串。
+- `DATABASE_URL` 必须在 UI 填成**内网地址** `postgres://aihot:<POSTGRES_PASSWORD>@db:5432/aihot`
+  （`db` 是 compose 里的服务名），密码要与 `POSTGRES_PASSWORD` 完全一致，**不要填公网地址**。
+  Cloady 的 `Settings → Environment` 变量会注入到应用内所有服务，所以 `POSTGRES_PASSWORD`
+  对 `db` 和 `api` 同时生效；compose 里刻意不做 `${VAR}` 插值，避免平台差异导致弱默认密码。
 - `SITE_URL` 不用填，启动脚本会从 Cloady 的 `CLOADY_PRIMARY_URL` 自动读取。
 - `GLM-4-Flash` 免费档并发为 1，one-shot 每小时只跑一轮，不会打满限流；若偶发 429，
   框架自带退避重试。
