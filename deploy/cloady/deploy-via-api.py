@@ -28,8 +28,8 @@ REPO = "https://github.com/hujianjun/yanghot"
 APP_NAME = "yanghot"
 
 SECRET_KEYS = [
-    "POSTGRES_PASSWORD", "DATABASE_URL", "SESSION_SECRET",
-    "IMG_PROXY_SIGN_SECRET", "CRON_SECRET", "LLM_API_KEY",
+    "DATABASE_URL", "SESSION_SECRET", "IMG_PROXY_SIGN_SECRET",
+    "CRON_SECRET", "LLM_API_KEY",
 ]
 
 
@@ -88,7 +88,7 @@ def pick_free_region(token: str):
     print("=== regions ===")
     for r in regions:
         print(f"  {r.get('id'):8} {r.get('code'):6} plan={r.get('plan'):6} status={r.get('status')}")
-    free = [r for r in regions if r.get("plan") == "free" and r.get("status") == "available"]
+    free = [r for r in regions if r.get("plan") == "free" and r.get("status") in ("ready", "available")]
     if not free:
         free = [r for r in regions if r.get("plan") == "free"]
     if not free:
@@ -126,11 +126,11 @@ def pick_workspace(token: str, prefer: str | None):
 
 
 def build_values(cfg: dict) -> dict:
-    pw = secrets.token_urlsafe(24)
     return {
         "NODE_ENV": "production",
-        "POSTGRES_PASSWORD": pw,
-        "DATABASE_URL": f"postgres://aihot:{pw}@db:5432/aihot",
+        # db uses POSTGRES_HOST_AUTH_METHOD=trust on an expose-only (app-private) port,
+        # so no password is needed or injected into the db service.
+        "DATABASE_URL": "postgres://aihot@db:5432/aihot",
         "SESSION_SECRET": secrets.token_urlsafe(32),
         "IMG_PROXY_SIGN_SECRET": secrets.token_urlsafe(32),
         "CRON_SECRET": secrets.token_urlsafe(32),

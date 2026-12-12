@@ -10,7 +10,13 @@ services:
     environment:
       POSTGRES_USER: aihot
       POSTGRES_DB: aihot
-      # POSTGRES_PASSWORD comes from the app's Settings -> Environment (injected into every service).
+      # Cloady injects app-level vars into the web service only, so db cannot rely on
+      # POSTGRES_PASSWORD from Settings -> Environment. The db port is expose-only (private
+      # to this app), so trust auth inside the app network is safe and needs no secret.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    # Declare the internal endpoint so Cloady creates the "db" service name for api to resolve.
+    expose:
+      - "5432"
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
