@@ -1,0 +1,6 @@
+{
+  "composeFile": "deploy/cloady/compose.yml",
+  "envSchema": {
+    "CLOADY_READINESS_TIMEOUT_SEC": { "default": "600" }
+  }
+}

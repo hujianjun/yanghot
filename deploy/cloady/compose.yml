@@ -1,0 +1,58 @@
+# Cloady free-tier compose: api + postgres only, no resident worker.
+# Declared resources stay inside 0.5 vCPU / 1 GB / 5 GB so the workspace is $0.
+# Worker tasks run on demand via POST /api/internal/cron-tick (GitHub Actions).
+name: yanghot
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aihot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aihot}
+      POSTGRES_DB: aihot
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aihot -d aihot"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 320M
+
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["sh", "scripts/start-cloady.sh"]
+    # Secrets (LLM_API_KEY, CRON_SECRET, POSTGRES_PASSWORD) are set in Cloady UI → Settings → Environment.
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://aihot:${POSTGRES_PASSWORD:-aihot}@db:5432/aihot
+      AIHOT_DATA_DIR: /data
+      API_HOST: 0.0.0.0
+      API_PORT: "3000"
+      COLLECT_ENABLED: "true"
+      MODEL_CALLS_ENABLED: "true"
+    volumes:
+      - data:/data
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          # API + the spawned one-shot child share this container's memory ceiling.
+          cpus: "0.20"
+          memory: 640M
+
+volumes:
+  db: {}
+  data: {}

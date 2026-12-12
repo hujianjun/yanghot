@@ -9,6 +9,7 @@ import { registerSite } from "./routes/site.ts";
 import { registerOg } from "./routes/og.ts";
 import { registerAdminAuth } from "./routes/admin-auth.ts";
 import { registerIngest } from "./routes/ingest.ts";
+import { registerCronTick } from "./routes/cron-tick.ts";
 import { registerV1, registerV1Fallbacks } from "./routes/v1.ts";
 import { registerAgent } from "./routes/agent.ts";
 import { registerMedia } from "./routes/media.ts";
@@ -116,6 +117,7 @@ export async function buildApp(options: { originCache?: boolean | OriginCacheOpt
   registerOg(app);
   registerAdminAuth(app);
   registerIngest(app);
+  registerCronTick(app);
   registerV1(app);
   registerAgent(app);
   registerMedia(app);

@@ -1,0 +1,56 @@
+// One-shot worker: initializes the same queues/jobs as the resident worker, fires exactly one
+// scheduler tick (all tasks due at `now`), drains the queues, then exits. Used by deployments that
+// cannot keep a resident process (e.g. a free PaaS with monthly CPU/memory quotas), where an
+// external scheduler calls this once per tick. Safe to run repeatedly.
+import { assertProductionSecrets, collectionEnabled } from "@aihot/backend/config";
+import { setDbSessionTimeouts } from "@aihot/backend/db";
+import { getBoss, stopBoss } from "@aihot/backend/jobs/queue";
+import { installModules, startModules, stopModules } from "@aihot/backend/modules";
+import { SERVER_MODULES } from "@aihot/site/modules/server";
+import { registerContentJobs } from "@aihot/backend/jobs/content";
+import { registerSourceJobs } from "@aihot/backend/jobs/sources";
+import { registerEventJobs } from "@aihot/backend/jobs/events";
+import { registerNotifyJobs } from "@aihot/backend/jobs/notify";
+import { registerPublicationJobs } from "@aihot/backend/jobs/publication";
+import { workModuleQueues } from "@aihot/backend/jobs/queue";
+import { registerSchedules } from "./schedules.ts";
+import type { SchedulerHandle } from "@aihot/backend/jobs/scheduler";
+import { ensureContentTargets } from "@aihot/backend/notify/deliver";
+import { closeInterruptedRuns } from "@aihot/backend/jobs/runs";
+import { logError } from "@aihot/backend/lib/log-error";
+
+setDbSessionTimeouts({ statementTimeoutMs: 120_000, idleInTransactionTimeoutMs: 60_000 });
+installModules(SERVER_MODULES);
+assertProductionSecrets([["auth", "IMG_PROXY_SIGN_SECRET"]]);
+
+const release = process.env.AIHOT_RELEASE ?? "dev";
+const started = performance.now();
+let scheduler: SchedulerHandle | null = null;
+
+try {
+  await ensureContentTargets();
+  await closeInterruptedRuns();
+  const boss = await getBoss({ supervise: true });
+  await registerContentJobs(boss);
+  if (collectionEnabled()) await registerSourceJobs(boss);
+  await registerEventJobs(boss);
+  await registerNotifyJobs(boss);
+  await registerPublicationJobs(boss);
+  await workModuleQueues(boss);
+  // autoTick=false: register state and catch up missed "once" tasks, but no resident minute timer.
+  scheduler = await registerSchedules(boss, { autoTick: false });
+  const tick = scheduler;
+  await startModules();
+  // Fire every task due in the current minute; tickAt awaits all launched tasks' scheduling step,
+  // and stopBoss below drains the pg-boss jobs those tasks enqueued.
+  await tick.tickAt(Date.now());
+  console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "tick fired", jobs: tick.names.length }));
+} catch (error) {
+  console.error(JSON.stringify({ level: "error", svc: "worker-once", release, msg: "tick failed", err: logError(error) }));
+  process.exitCode = 1;
+} finally {
+  await Promise.allSettled([scheduler?.stop(), stopBoss(), stopModules()]);
+  const { closeDb } = await import("@aihot/backend/db");
+  await closeDb();
+  console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "tick done", elapsedMs: Math.round(performance.now() - started) }));
+}

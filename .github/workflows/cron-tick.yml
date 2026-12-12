@@ -1,0 +1,33 @@
+# Drives the free-tier deployment: no resident worker lives on Cloady, so this calls the API's
+# protected one-shot tick endpoint. Configure repo secrets CLOADY_APP_URL (https://<app>.cloady.io)
+# and CRON_SECRET (must match the Cloady env var). GitHub Actions cron is free for public repos.
+name: cron-tick
+
+on:
+  schedule:
+    # Hourly at minute 0: matches collection (every min), content.sweep (*/5), reports.compose (0,30).
+    # Hourly keeps monthly CPU well inside Cloady's 4 CPU-hour free-tier cap.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: cron-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Trigger worker tick
+        run: |
+          code=$(curl -sS -o /tmp/resp.json -w "%{http_code}" \
+            -X POST "${{ secrets.CLOADY_APP_URL }}/api/internal/cron-tick" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json" --max-time 60)
+          echo "HTTP $code"
+          cat /tmp/resp.json || true
+          # 409 = a previous tick is still draining; that's fine, not a failure.
+          if [ "$code" != "202" ] && [ "$code" != "409" ]; then
+            echo "unexpected status"; exit 1
+          fi
