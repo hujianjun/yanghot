@@ -225,8 +225,14 @@ async function afterFailure(articleId: string, revision: number, error: unknown)
   return { state: "retrying", retryAt };
 }
 
+/** Free LLM tiers rate-limit hard (e.g. Zhipu 1305 on concurrent calls); deployments can dial this down. */
+function analyzeConcurrency(): number {
+  const raw = Number(process.env.AIHOT_ANALYZE_CONCURRENCY);
+  return Number.isFinite(raw) && raw >= 1 ? Math.min(16, Math.floor(raw)) : 6;
+}
+
 export async function registerContentJobs(boss: PgBoss) {
-  await work(boss, QUEUES.analyze, { localConcurrency: 6, pollingIntervalSeconds: 2 }, ({ articleId, attemptTag }) => processArticle(articleId, { attemptTag }));
+  await work(boss, QUEUES.analyze, { localConcurrency: analyzeConcurrency(), pollingIntervalSeconds: 2 }, ({ articleId, attemptTag }) => processArticle(articleId, { attemptTag }));
   if (ENGLISH !== null) {
     await work(boss, QUEUES.englishDemand, { localConcurrency: 1, pollingIntervalSeconds: 2 }, (target) => translateEnglishDemand(target));
   }

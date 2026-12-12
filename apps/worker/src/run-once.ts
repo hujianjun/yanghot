@@ -3,7 +3,7 @@
 // cannot keep a resident process (e.g. a free PaaS with monthly CPU/memory quotas), where an
 // external scheduler calls this once per tick. Safe to run repeatedly.
 import { assertProductionSecrets, collectionEnabled } from "@aihot/backend/config";
-import { setDbSessionTimeouts } from "@aihot/backend/db";
+import { setDbSessionTimeouts, sql } from "@aihot/backend/db";
 import { getBoss, stopBoss } from "@aihot/backend/jobs/queue";
 import { installModules, startModules, stopModules } from "@aihot/backend/modules";
 import { SERVER_MODULES } from "@aihot/site/modules/server";
@@ -27,6 +27,27 @@ const release = process.env.AIHOT_RELEASE ?? "dev";
 const started = performance.now();
 let scheduler: SchedulerHandle | null = null;
 
+// stopBoss() raises the shutdown signal immediately, which aborts every in-flight model call. A
+// one-shot tick must therefore let pg-boss finish the jobs its tick enqueued BEFORE shutting down,
+// otherwise content.analyze is killed mid-LLM-call on every run and nothing ever gets judged.
+// Retries due a little later are included so a rate-limited call is retried within this same run.
+async function drainQueues(maxMs: number): Promise<void> {
+  const began = performance.now();
+  let remaining = 0;
+  while (performance.now() - began < maxMs) {
+    const [row] = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pgboss.job
+      WHERE state IN ('created', 'retry', 'active')
+        AND start_after <= now() + interval '45 seconds'
+        AND name NOT LIKE '__pgboss__%' AND name NOT LIKE 'cron.%'`;
+    remaining = row?.n ?? 0;
+    if (remaining === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "queue drained",
+    waitedMs: Math.round(performance.now() - began), remaining }));
+}
+
 try {
   await ensureContentTargets();
   await closeInterruptedRuns();
@@ -49,7 +70,9 @@ try {
   console.error(JSON.stringify({ level: "error", svc: "worker-once", release, msg: "tick failed", err: logError(error) }));
   process.exitCode = 1;
 } finally {
-  await Promise.allSettled([scheduler?.stop(), stopBoss(), stopModules()]);
+  await Promise.allSettled([scheduler?.stop()]);
+  await drainQueues(6 * 60_000);
+  await Promise.allSettled([stopBoss(), stopModules()]);
   const { closeDb } = await import("@aihot/backend/db");
   await closeDb();
   console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "tick done", elapsedMs: Math.round(performance.now() - started) }));
