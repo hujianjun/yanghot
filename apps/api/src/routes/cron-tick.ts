@@ -10,6 +10,7 @@ import { sql } from "@aihot/backend/db";
 import { logError } from "@aihot/backend/lib/log-error";
 import { EDITION_TIMES } from "@aihot/site";
 import { beijingDate, beijingTime } from "@aihot/contracts/time";
+import { composeDueReports } from "@aihot/backend/reports/compose";
 
 const PLACEHOLDER = /^(|changeme|change-me|placeholder|xxx+|todo|test|dev|your[-_]?token.*)$/i;
 
@@ -79,7 +80,11 @@ export function registerCronTick(app: FastifyInstance) {
   // Read-only diagnostics for the one-shot deployment: where content stops on its way to a daily.
   app.get("/api/internal/diag", async (req: FastifyRequest, reply: FastifyReply) => {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
-    const [articles, publications, reports, queue, judged] = await Promise.all([
+    const today = beijingDate(new Date());
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+    const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
+    const windowStart = new Date(windowEnd.getTime() - 86400000);
+    const [articles, publications, reports, queue, judged, reasons, windowJudged] = await Promise.all([
       sql<{ state: string; error: string; n: number }[]>`
         SELECT coalesce(processing_state, '-') AS state, left(coalesce(processing_error, ''), 160) AS error,
                count(*)::int AS n FROM articles GROUP BY 1, 2 ORDER BY 3 DESC`,
@@ -94,15 +99,54 @@ export function registerCronTick(app: FastifyInstance) {
       sql<{ n: number }[]>`
         SELECT count(*)::int AS n FROM publications p
         WHERE p.visibility = 'public' AND p.eligible AND p.score IS NOT NULL AND NOT p.backfill`,
+      sql<{ reason: string; n: number }[]>`
+        SELECT coalesce(backfill_reason, '-') AS reason, count(*)::int AS n FROM articles GROUP BY 1 ORDER BY 2 DESC`,
+      sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM publications p
+        WHERE p.visibility = 'public' AND p.eligible AND p.score IS NOT NULL AND NOT p.backfill
+          AND p.timeline_at >= ${windowStart} AND p.timeline_at < ${windowEnd}`,
     ]);
+    return reply.header("Cache-Control", "no-store").send({
+      ok: true, now: new Date().toISOString(), beijing: `${today} ${beijingTime(new Date())}`,
+      editionTimes: EDITION_TIMES, dueDaily: due, windowStart: windowStart.toISOString(), windowEnd: windowEnd.toISOString(),
+      judgedPublications: judged[0]?.n ?? 0, judgedInWindow: windowJudged[0]?.n ?? 0,
+      backfillReasons: reasons,
+      articles, publications, reports, queue,
+    });
+  });
+
+  /**
+   * A brand-new site's first import marks every article as `first-import` backfill, which daily
+   * issues deliberately exclude. Articles that were actually published within the last 48 hours and
+   * fall inside the current daily window are today's news, not history: promote them so the first
+   * issue can be composed. Protected, idempotent, and scoped to that window only.
+   */
+  app.post("/api/internal/promote-first-import", async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
     const today = beijingDate(new Date());
     const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
     const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
-    return reply.header("Cache-Control", "no-store").send({
-      ok: true, now: new Date().toISOString(), beijing: `${today} ${beijingTime(new Date())}`,
-      editionTimes: EDITION_TIMES, dueDaily: due, windowStart: new Date(windowEnd.getTime() - 86400000).toISOString(), windowEnd: windowEnd.toISOString(),
-      judgedPublications: judged[0]?.n ?? 0,
-      articles, publications, reports, queue,
-    });
+    const windowStart = new Date(windowEnd.getTime() - 86400000);
+    const promoted = await sql<{ id: string }[]>`
+      UPDATE articles SET backfill = false, backfill_reason = NULL
+      WHERE backfill AND backfill_reason = 'first-import' AND published_at IS NOT NULL
+        AND discovered_at - published_at <= interval '48 hours'
+        AND timeline_at >= ${windowStart} AND timeline_at < ${windowEnd}
+      RETURNING id`;
+    const ids = promoted.map((r) => r.id);
+    const updated = ids.length
+      ? (await sql<{ article_id: string }[]>`UPDATE publications SET backfill = false WHERE article_id = ANY(${ids}::text[]) RETURNING article_id`).length
+      : 0;
+    return reply.header("Cache-Control", "no-store").send({ ok: true, promoted: ids.length, publications: updated, windowStart, windowEnd });
+  });
+
+  /** Manually compose every due issue (same call the reports.compose schedule makes). */
+  app.post("/api/internal/compose-reports", async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
+    try {
+      return reply.header("Cache-Control", "no-store").send({ ok: true, ...(await composeDueReports()) });
+    } catch (error) {
+      return reply.code(500).header("Cache-Control", "no-store").send({ ok: false, error: String(error) });
+    }
   });
 }
