@@ -1,6 +1,8 @@
 # Drives the free-tier deployment: no resident worker lives on Cloady, so this calls the API's
 # protected one-shot tick endpoint. Configure repo secrets CLOADY_APP_URL (https://<app>.cloady.io)
 # and CRON_SECRET (must match the Cloady env var). GitHub Actions cron is free for public repos.
+# Cloady's edge gateway rejects an empty JSON body with 400 invalid_request, so the POST
+# must carry a real (empty) object via -d '{}'.
 name: cron-tick
 
 on:
@@ -24,8 +26,6 @@ jobs:
           code=$(curl -sS -o /tmp/resp.json -w "%{http_code}" \
             -X POST "${{ secrets.CLOADY_APP_URL }}/api/internal/cron-tick" \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
-            # Cloady's edge gateway rejects an empty JSON body with 400 invalid_request;
-            # always send a real (empty) object.
             -H "Content-Type: application/json" -d '{}' --max-time 60 \
             --retry 3 --retry-delay 20)
           echo "HTTP $code"
