@@ -117,9 +117,9 @@ export function registerCronTick(app: FastifyInstance) {
 
   /**
    * A brand-new site's first import marks every article as `first-import` backfill, which daily
-   * issues deliberately exclude. Articles that were actually published within the last 48 hours and
-   * fall inside the current daily window are today's news, not history: promote them so the first
-   * issue can be composed. Protected, idempotent, and scoped to that window only.
+   * issues deliberately exclude. Anything whose timeline falls inside the current daily window is
+   * by definition that issue's 24 hours of news, not history: promote it so the first issue can be
+   * composed. Protected, idempotent, and scoped to that window only.
    */
   app.post("/api/internal/promote-first-import", async (req: FastifyRequest, reply: FastifyReply) => {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
@@ -129,8 +129,7 @@ export function registerCronTick(app: FastifyInstance) {
     const windowStart = new Date(windowEnd.getTime() - 86400000);
     const promoted = await sql<{ id: string }[]>`
       UPDATE articles SET backfill = false, backfill_reason = NULL
-      WHERE backfill AND backfill_reason = 'first-import' AND published_at IS NOT NULL
-        AND discovered_at - published_at <= interval '48 hours'
+      WHERE backfill AND backfill_reason = 'first-import'
         AND timeline_at >= ${windowStart} AND timeline_at < ${windowEnd}
       RETURNING id`;
     const ids = promoted.map((r) => r.id);
