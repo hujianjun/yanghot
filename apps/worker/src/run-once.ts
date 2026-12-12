@@ -33,19 +33,29 @@ let scheduler: SchedulerHandle | null = null;
 // Retries due a little later are included so a rate-limited call is retried within this same run.
 async function drainQueues(maxMs: number): Promise<void> {
   const began = performance.now();
+  let lastReport = 0;
   let remaining = 0;
+  let jobs: Array<{ queue: string; state: string; n: number; dueMs: number }> = [];
   while (performance.now() - began < maxMs) {
-    const [row] = await sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM pgboss.job
+    const rows = await sql<{ queue: string; state: string; n: number; due: Date }[]>`
+      SELECT name AS queue, state, count(*)::int AS n, min(start_after) AS due
+      FROM pgboss.job
       WHERE state IN ('created', 'retry', 'active')
         AND start_after <= now() + interval '45 seconds'
-        AND name NOT LIKE '__pgboss__%' AND name NOT LIKE 'cron.%'`;
-    remaining = row?.n ?? 0;
+        AND name NOT LIKE '__pgboss__%' AND name NOT LIKE 'cron.%'
+      GROUP BY 1, 2 ORDER BY 1, 2`;
+    jobs = rows.map((r) => ({ queue: r.queue, state: r.state, n: r.n, dueMs: new Date(r.due).getTime() - Date.now() }));
+    remaining = jobs.reduce((sum, j) => sum + j.n, 0);
     if (remaining === 0) break;
+    if (performance.now() - lastReport > 60_000) {
+      lastReport = performance.now();
+      console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "queue drain progress",
+        waitedMs: Math.round(performance.now() - began), remaining, jobs }));
+    }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
   console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "queue drained",
-    waitedMs: Math.round(performance.now() - began), remaining }));
+    waitedMs: Math.round(performance.now() - began), remaining, jobs }));
 }
 
 try {
@@ -71,7 +81,7 @@ try {
   process.exitCode = 1;
 } finally {
   await Promise.allSettled([scheduler?.stop()]);
-  await drainQueues(6 * 60_000);
+  await drainQueues(8 * 60_000);
   await Promise.allSettled([stopBoss(), stopModules()]);
   const { closeDb } = await import("@aihot/backend/db");
   await closeDb();
