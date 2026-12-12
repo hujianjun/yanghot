@@ -6,7 +6,10 @@ import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { REPO_ROOT } from "@aihot/backend/config";
+import { sql } from "@aihot/backend/db";
 import { logError } from "@aihot/backend/lib/log-error";
+import { EDITION_TIMES } from "@aihot/site";
+import { beijingDate, beijingTime } from "@aihot/contracts/time";
 
 const PLACEHOLDER = /^(|changeme|change-me|placeholder|xxx+|todo|test|dev|your[-_]?token.*)$/i;
 
@@ -57,6 +60,36 @@ export function registerCronTick(app: FastifyInstance) {
       ok: true,
       running: Boolean(running && Date.now() - running.startedAt < MAX_RUN_MS),
       pid: running?.pid ?? null,
+    });
+  });
+
+  // Read-only diagnostics for the one-shot deployment: where content stops on its way to a daily.
+  app.get("/api/internal/diag", async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
+    const [articles, publications, reports, queue, judged] = await Promise.all([
+      sql<{ state: string; error: string; n: number }[]>`
+        SELECT coalesce(processing_state, '-') AS state, left(coalesce(processing_error, ''), 160) AS error,
+               count(*)::int AS n FROM articles GROUP BY 1, 2 ORDER BY 3 DESC`,
+      sql<{ visibility: string; eligible: boolean; selected: boolean; n: number; scored: number; first: Date | null; last: Date | null }[]>`
+        SELECT visibility, eligible, selected, count(*)::int AS n, count(score)::int AS scored,
+               min(timeline_at) AS first, max(timeline_at) AS last
+        FROM publications GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+      sql<{ kind: string; n: number; latest: string | null }[]>`
+        SELECT kind, count(*)::int AS n, max(key) AS latest FROM reports GROUP BY 1 ORDER BY 1`,
+      sql<{ name: string; state: string; n: number }[]>`
+        SELECT name, state, count(*)::int AS n FROM pgboss.job GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2`,
+      sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM publications p
+        WHERE p.visibility = 'public' AND p.eligible AND p.score IS NOT NULL AND NOT p.backfill`,
+    ]);
+    const today = beijingDate(new Date());
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+    const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
+    return reply.header("Cache-Control", "no-store").send({
+      ok: true, now: new Date().toISOString(), beijing: `${today} ${beijingTime(new Date())}`,
+      editionTimes: EDITION_TIMES, dueDaily: due, windowStart: new Date(windowEnd.getTime() - 86400000).toISOString(), windowEnd: windowEnd.toISOString(),
+      judgedPublications: judged[0]?.n ?? 0,
+      articles, publications, reports, queue,
     });
   });
 }
