@@ -77,9 +77,9 @@ services:
     plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    # Web 服务在 pre-deploy 里跑完迁移和种子数据后才开始接流量；worker 等它健康再启动，避免抢跑。
-    dockerCommand: >-
-      /bin/sh -c "until node --input-type=module -e 'try { const r = await fetch(process.env.SITE_URL + \"/api/health\"); if (!r.ok) process.exit(1); } catch { process.exit(1); }'; do sleep 10; done; node apps/worker/src/main.ts"
+    # 覆盖 Dockerfile 的默认 CMD（web API），改为启动后台 worker。
+    # 只依赖数据库；数据库 ready 后即可运行，Render 会用 shell 执行此命令。
+    dockerCommand: node apps/worker/src/main.ts
     envVars:
       - fromGroup: yanghot-shared
       - key: DATABASE_URL
