@@ -218,14 +218,28 @@ async function chatOnce<S extends z.ZodType>(opts: ChatJsonOptions<S>, plan?: Re
       let res: Response;
       let text: string;
       try {
-        res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        text = await res.text();
-        assertAccepted(spec.service, res.status, text);
+        // Free tiers throttle transiently (Zhipu 1305 / 1302). Absorb a short burst inside this
+        // receipt instead of failing the whole article into its minute-scale retry ladder.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+              method: "POST",
+              headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+              body: JSON.stringify(body),
+              signal: AbortSignal.timeout(timeoutMs),
+            });
+            text = await res.text();
+            assertAccepted(spec.service, res.status, text);
+            break;
+          } catch (error) {
+            const transient = error instanceof ProviderRejectedError && error.status === 429 && error.retryable && !error.accessRefused;
+            if (transient && attempt < 3) {
+              await new Promise((resolve) => setTimeout(resolve, 3000 * 2 ** attempt));
+              continue;
+            }
+            throw error;
+          }
+        }
       } catch (error) {
         const failure = isConnectFailure(error) ? new ProviderRejectedError(`connect failed: ${String(error)}`, null, true) : error;
         // A refusal is the provider answering; any other failure counts against its availability.

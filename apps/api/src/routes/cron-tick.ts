@@ -33,6 +33,19 @@ export function registerCronTick(app: FastifyInstance) {
     if (running && Date.now() - running.startedAt < MAX_RUN_MS) {
       return reply.code(409).header("Cache-Control", "no-store").send({ ok: false, busy: true, pid: running.pid });
     }
+    // Free LLM tiers throttle in bursts; a 429 pushes an article into a 5/10/20/40... minute retry
+    // ladder. After a fix (or a quiet minute) let the operator clear that ladder for this tick.
+    const body = (req.body ?? {}) as { resetBackoff?: boolean };
+    let reset = 0;
+    if (body.resetBackoff === true) {
+      const rows = await sql<{ id: string }[]>`
+        UPDATE articles SET processing_retry_at = now(), processing_attempts = 0, processing_error = NULL
+        WHERE processing_state = 'new' AND processing_retry_at > now()
+          AND (processing_error LIKE '%HTTP 429%' OR processing_error LIKE '%1305%' OR processing_error LIKE '%1302%')
+        RETURNING id`;
+      reset = rows.length;
+      req.log.info({ reset }, "rate-limit backoff reset");
+    }
     const child = spawn(process.execPath, [RUN_ONCE], {
       cwd: REPO_ROOT,
       env: process.env,
@@ -51,7 +64,7 @@ export function registerCronTick(app: FastifyInstance) {
       req.log.error({ err: logError(err) }, "cron-tick spawn failed");
     });
     child.unref();
-    return reply.code(202).header("Cache-Control", "no-store").send({ ok: true, started: true, pid: child.pid });
+    return reply.code(202).header("Cache-Control", "no-store").send({ ok: true, started: true, pid: child.pid, resetBackoff: reset });
   });
 
   app.get("/api/internal/cron-tick", async (req: FastifyRequest, reply: FastifyReply) => {
