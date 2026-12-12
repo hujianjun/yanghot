@@ -1,0 +1,49 @@
+{
+  "groups": [
+    {
+      "key": "company",
+      "name": "机构与品牌",
+      "blurb": "追踪重点连锁品牌与监管机构的最新动向"
+    },
+    {
+      "key": "field",
+      "name": "服务方向",
+      "blurb": "按服务和管理方向深挖：推拿、足浴、中医养生、门店经营……"
+    },
+    {
+      "key": "genre",
+      "name": "内容类型",
+      "blurb": "按内容形式看：政策、研究、服务上新、教程、观点……"
+    }
+  ],
+  "topics": [
+    { "slug": "huaxia-liangzi", "name": "华夏良子", "group": "company", "entityId": "huaxia-liangzi", "definition": "华夏良子的门店扩张、服务更新、经营动作与行业合作。" },
+    { "slug": "zhengyuanyuan", "name": "郑远元", "group": "company", "entityId": "zhengyuanyuan", "definition": "郑远元及郑远元集团的修脚保健门店、培训与产业链动向。" },
+    { "slug": "pengshi", "name": "彭世修脚", "group": "company", "entityId": "pengshi", "definition": "彭世修脚的门店、加盟体系与服务产品变化。" },
+    { "slug": "taidaowei", "name": "泰到位", "group": "company", "entityId": "taidaowei", "definition": "泰到位的线上线下一体化按摩推拿服务与经营模式动态。" },
+    { "slug": "natcm", "name": "国家中医药管理局", "group": "company", "entityId": "natcm", "definition": "与推拿、按摩、中医养生服务有关的政策、标准、规范与专项整治。" },
+    { "slug": "china-health-association", "name": "中国保健协会", "group": "company", "entityId": "china-health-association", "definition": "保健服务行业的自律规范、团体标准、培训与行业活动。" },
+
+    { "slug": "tuina", "name": "推拿", "group": "field", "tags": ["推拿"], "definition": "推拿手法、推拿服务、推拿师职业与推拿门诊相关的进展。" },
+    { "slug": "massage", "name": "按摩", "group": "field", "tags": ["按摩"], "definition": "保健按摩、放松按摩与按摩门店的经营、服务和研究动态。" },
+    { "slug": "foot-bath", "name": "足浴足疗", "group": "field", "tags": ["足浴"], "definition": "足浴、足疗、修脚行业的服务、品牌、监管与消费趋势。" },
+    { "slug": "tcm-wellness", "name": "中医养生", "group": "field", "tags": ["中医养生"], "definition": "艾灸、拔罐、刮痧、药膳等中医养生服务及相关政策与科普。" },
+    { "slug": "rehab", "name": "康复理疗", "group": "field", "tags": ["康复理疗"], "definition": "面向疼痛、运动恢复和慢病管理的理疗服务与研究证据。" },
+    { "slug": "spa", "name": "精油与SPA", "group": "field", "tags": ["精油SPA"], "definition": "精油护理、SPA 服务及高端保健消费的变化。" },
+    { "slug": "store-ops", "name": "门店经营", "group": "field", "tags": ["门店经营"], "definition": "选址、加盟、定价、排班、获客与平台团购等门店经营实践。" },
+    { "slug": "consumer", "name": "健康消费", "group": "field", "tags": ["健康消费"], "definition": "消费者对按摩养生服务的偏好、价格接受度与行业报告。" },
+    { "slug": "research-method", "name": "研究方法", "group": "field", "tags": ["研究方法"], "definition": "按摩养生相关研究的设计、样本、结论与可重复性讨论。" },
+    { "slug": "equipment", "name": "器具设备", "group": "field", "tags": ["器具设备"], "definition": "按摩椅、理疗仪、艾灸器具等服务设备与工具的变化。" },
+    { "slug": "online-platform", "name": "线上平台", "group": "field", "tags": ["线上平台"], "definition": "团购、预约、外卖式上门按摩与内容平台上的行业变化。" },
+    { "slug": "skills", "name": "职业技能", "group": "field", "tags": ["职业技能"], "definition": "按摩师、推拿师、理疗师的培训、认证、考试与用工变化。" },
+
+    { "slug": "policy", "name": "政策监管", "group": "genre", "tags": ["政策/监管"], "definition": "与按摩养生行业有关的法规、标准、许可、整治与处罚。" },
+    { "slug": "industry", "name": "行业动态", "group": "genre", "tags": ["行业动态"], "definition": "门店经营、融资并购、上市财报、人事合作与竞争格局变化。" },
+    { "slug": "research", "name": "研究证据", "group": "genre", "tags": ["研究证据"], "definition": "论文、临床试验与系统综述带来的新结论和争议。" },
+    { "slug": "service", "name": "服务上新", "group": "genre", "tags": ["服务上新"], "definition": "新服务、新项目、新器具与教材课程的实质更新。" },
+    { "slug": "tutorials", "name": "教程实践", "group": "genre", "tags": ["教程/实践"], "definition": "能照着练的手法、养生方法和门店经营复盘。" },
+    { "slug": "reviews", "name": "评测体验", "group": "genre", "tags": ["评测/体验"], "definition": "对服务、器具或门店的真实体验与比较。" },
+    { "slug": "opinions", "name": "观点趋势", "group": "genre", "tags": ["观点/趋势"], "definition": "从业者、研究者与投资人对行业方向和变化的判断。" },
+    { "slug": "safety", "name": "安全合规", "group": "genre", "tags": ["安全/合规"], "definition": "服务风险、事故、虚假宣传与消费维权进展。" }
+  ]
+}

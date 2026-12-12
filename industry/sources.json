@@ -1,0 +1,110 @@
+{
+  "$comment": "按摩养生行业示范信源：首次启动时导入（scripts/seed.ts），已存在的不会被覆盖。之后在后台/运维脚本里新建、修改和暂停。Google News 关键词订阅负责宽召回，39健康与政府网提供行业与政策线索。",
+  "sources": [
+    {
+      "id": "news-cn-massage",
+      "name": "按摩推拿行业新闻",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=%E6%8C%89%E6%91%A9+%E6%8E%A8%E6%8B%BF+%E8%A1%8C%E4%B8%9A&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 60,
+      "tags": ["新闻", "按摩"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "news-cn-foot",
+      "name": "足浴足疗保健新闻",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=%E8%B6%B3%E6%B5%B4+%E8%B6%B3%E7%96%97+%E4%BF%9D%E5%81%A5+%E8%A1%8C%E4%B8%9A&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 60,
+      "tags": ["新闻", "足浴"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "news-cn-policy",
+      "name": "中医养生政策与标准新闻",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=%E4%B8%AD%E5%8C%BB+%E5%85%BB%E7%94%9F+%E6%8E%A8%E6%8B%BF+%E6%94%BF%E7%AD%96+%E6%A0%87%E5%87%86&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 120,
+      "tags": ["政策", "中医养生"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "news-cn-wellness",
+      "name": "康养与养生消费新闻",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=%E5%BA%B7%E5%85%BB+%E4%BA%A7%E4%B8%9A+%E5%85%BB%E7%94%9F+%E4%BF%9D%E5%81%A5+%E6%B6%88%E8%B4%B9&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 120,
+      "tags": ["新闻", "康养"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "news-en-massage",
+      "name": "Massage Therapy & Wellness",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=massage+therapy+wellness+industry&hl=en-US&gl=US&ceid=US%3Aen",
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": ["海外", "研究"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-39-health-care",
+      "name": "39健康网 · 保健养生",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "http://care.39.net/rss.xml",
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": ["健康科普"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-gov-china",
+      "name": "中国政府网 · 原创推荐",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "http://www.gov.cn/pushinfo/v150203/rss.xml",
+        "_aihot": { "initialBackfillLimit": 4 }
+      },
+      "tier": "T1",
+      "participation_mode": "editorial",
+      "interval_minutes": 120,
+      "tags": ["政策"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    }
+  ]
+}
