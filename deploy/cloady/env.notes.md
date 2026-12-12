@@ -11,10 +11,12 @@ DATABASE_URL=postgres://aihot@db:5432/aihot
 SESSION_SECRET=<随机 32+ 字符>
 IMG_PROXY_SIGN_SECRET=<随机 32+ 字符>
 
-# 智谱 GLM-4-Flash：永久免费，国内直连
+# 智谱 GLM-4.5-Flash：永久免费，国内直连
 LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4
 LLM_API_KEY=<智谱控制台 API Key>
-LLM_MODEL=glm-4-flash
+LLM_MODEL=glm-4.5-flash
+# 默认会先思考，很慢甚至超时，必须关掉
+LLM_EXTRA_JSON={"thinking":{"type":"disabled"}}
 LLM_JSON_MODE=false
 
 COLLECT_ENABLED=true
@@ -34,7 +36,9 @@ CRON_SECRET=<随机 32+ 字符>
   并设 `POSTGRES_HOST_AUTH_METHOD=trust`：Cloady 只把应用级变量注入 web 服务，
   `db` 拿不到 `POSTGRES_PASSWORD`，因此不用密码。该端口仅应用内部可达，不外泄。
 - `SITE_URL` 不用填，启动脚本会从 Cloady 的 `CLOADY_PRIMARY_URL` 自动读取。
-- `GLM-4-Flash` 免费档并发为 1，one-shot 每小时只跑一轮，不会打满限流；若偶发 429，
+- 实测：旧模型名 `glm-4-flash` / `glm-4-flash-250414` 已下线（错误 1211「模型不存在」），
+  当前可用的是 `glm-4.5-flash`；不关闭思考模式会超时，`LLM_EXTRA_JSON` 必须带上。
+- `GLM-4.5-Flash` 免费档并发有限，one-shot 每小时只跑一轮，不会打满限流；若偶发 429，
   框架自带退避重试。
 
 GitHub Actions 需要在仓库 Settings → Secrets 配两项：

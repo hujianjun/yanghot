@@ -24,7 +24,8 @@ jobs:
           code=$(curl -sS -o /tmp/resp.json -w "%{http_code}" \
             -X POST "${{ secrets.CLOADY_APP_URL }}/api/internal/cron-tick" \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
-            -H "Content-Type: application/json" --max-time 60)
+            -H "Content-Type: application/json" --max-time 60 \
+            --retry 3 --retry-delay 20)
           echo "HTTP $code"
           cat /tmp/resp.json || true
           # 409 = a previous tick is still draining; that's fine, not a failure.

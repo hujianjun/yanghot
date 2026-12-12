@@ -136,7 +136,9 @@ def build_values(cfg: dict) -> dict:
         "CRON_SECRET": secrets.token_urlsafe(32),
         "LLM_BASE_URL": "https://open.bigmodel.cn/api/paas/v4",
         "LLM_API_KEY": cfg.get("zhipuApiKey", ""),
-        "LLM_MODEL": "glm-4-flash",
+        "LLM_MODEL": "glm-4.5-flash",
+        # GLM-4.5-Flash thinks by default (slow / times out); disable it explicitly.
+        "LLM_EXTRA_JSON": '{"thinking":{"type":"disabled"}}',
         "LLM_JSON_MODE": "false",
         "COLLECT_ENABLED": "true",
         "MODEL_CALLS_ENABLED": "true",
