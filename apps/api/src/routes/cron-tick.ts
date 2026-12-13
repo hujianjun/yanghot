@@ -12,7 +12,7 @@ import { sql } from "@aihot/backend/db";
 import { logError } from "@aihot/backend/lib/log-error";
 import { EDITION_TIMES } from "@aihot/site";
 import { beijingDate, beijingTime } from "@aihot/contracts/time";
-import { composeDueReports } from "@aihot/backend/reports/compose";
+import { composeDaily, composeDueReports } from "@aihot/backend/reports/compose";
 
 const PLACEHOLDER = /^(|changeme|change-me|placeholder|xxx+|todo|test|dev|your[-_]?token.*)$/i;
 
@@ -146,6 +146,47 @@ export function registerCronTick(app: FastifyInstance) {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
     try {
       return reply.header("Cache-Control", "no-store").send({ ok: true, ...(await composeDueReports()) });
+    } catch (error) {
+      return reply.code(500).header("Cache-Control", "no-store").send({ ok: false, error: String(error) });
+    }
+  });
+
+  /**
+   * Re-judge the current issue window after the industry's selection threshold changes. Only reports
+   * whose stored score is near the new threshold are put back into processing; keeping their
+   * processing_attempt_tag lets the provider reuse the earlier model answers, so this is mostly a
+   * re-decision (new threshold) rather than a fresh round of paid calls.
+   */
+  app.post("/api/internal/rescore-window", async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
+    const today = beijingDate(new Date());
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+    const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
+    const windowStart = new Date(windowEnd.getTime() - 86400000);
+    const floor = Number((req.body as { minScore?: number } | undefined)?.minScore ?? 50);
+    const rows = await sql<{ article_id: string; score: number }[]>`
+      SELECT p.article_id, p.score FROM publications p
+      WHERE p.visibility = 'public' AND NOT p.backfill AND p.score >= ${floor}
+        AND p.timeline_at >= ${windowStart} AND p.timeline_at < ${windowEnd}`;
+    const ids = rows.map((r) => r.article_id);
+    const reset = ids.length ? await sql<{ id: string }[]>`
+      UPDATE articles SET processing_state = 'new', processing_attempts = 0, processing_retry_at = NULL,
+        processing_error = NULL, processing_queued_at = NULL
+      WHERE id = ANY(${ids}::text[]) AND processing_state <> 'new' RETURNING id` : [];
+    return reply.header("Cache-Control", "no-store").send({
+      ok: true, windowStart, windowEnd, minScore: floor, candidates: ids.length, requeued: reset.length,
+    });
+  });
+
+  /** Rewrite an already published daily (keeps a revision) after the underlying content changed. */
+  app.post("/api/internal/recompose-daily", async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
+    const body = (req.body ?? {}) as { date?: string; reason?: string };
+    const today = beijingDate(new Date());
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+    const date = body.date ?? due;
+    try {
+      return reply.header("Cache-Control", "no-store").send({ ok: true, ...(await composeDaily(date, body.reason ?? "manual-rescore")) });
     } catch (error) {
       return reply.code(500).header("Cache-Control", "no-store").send({ ok: false, error: String(error) });
     }
