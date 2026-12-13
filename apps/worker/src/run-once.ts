@@ -7,7 +7,7 @@ import { setDbSessionTimeouts, sql } from "@aihot/backend/db";
 import { getBoss, stopBoss } from "@aihot/backend/jobs/queue";
 import { installModules, startModules, stopModules } from "@aihot/backend/modules";
 import { SERVER_MODULES } from "@aihot/site/modules/server";
-import { registerContentJobs } from "@aihot/backend/jobs/content";
+import { registerContentJobs, sweepUnprocessed } from "@aihot/backend/jobs/content";
 import { registerSourceJobs } from "@aihot/backend/jobs/sources";
 import { registerEventJobs } from "@aihot/backend/jobs/events";
 import { registerNotifyJobs } from "@aihot/backend/jobs/notify";
@@ -75,7 +75,10 @@ try {
   // Fire every task due in the current minute; tickAt awaits all launched tasks' scheduling step,
   // and stopBoss below drains the pg-boss jobs those tasks enqueued.
   await tick.tickAt(Date.now());
-  console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "tick fired", jobs: tick.names.length }));
+  // content.sweep only fires on 5-minute cron boundaries, so a one-shot tick at any other minute
+  // would leave operator-requeued articles untouched until the next run. Sweep once here too.
+  const swept = await sweepUnprocessed();
+  console.log(JSON.stringify({ level: "info", svc: "worker-once", release, msg: "tick fired", jobs: tick.names.length, sweepEnqueued: swept.enqueued }));
 } catch (error) {
   console.error(JSON.stringify({ level: "error", svc: "worker-once", release, msg: "tick failed", err: logError(error) }));
   process.exitCode = 1;
