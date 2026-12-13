@@ -1,17 +1,18 @@
-# Drives the free-tier deployment: no resident worker lives on Cloady, so this calls the API's
-# protected one-shot tick endpoint. Configure repo secrets CLOADY_APP_URL (https://<app>.cloady.io)
-# and CRON_SECRET (must match the Cloady env var). GitHub Actions cron is free for public repos.
-# Cloady's edge gateway rejects an empty JSON body with 400 invalid_request, so the POST
-# must carry a real (empty) object via -d '{}'.
+# BACKUP trigger for the free-tier deployment's one-shot tick. The primary scheduler now lives in
+# the resident API process (apps/api/src/self-tick.ts): GitHub Actions `schedule` was measured to be
+# dropped entirely for this repo, so it can no longer be relied on. This workflow is kept because a
+# manual `workflow_dispatch` still works and an occasional schedule hit is harmless — both paths hit
+# the same protected endpoint, whose in-process busy lock returns 409 to a concurrent second trigger.
+# Configure repo secrets CLOADY_APP_URL (https://<app>.cloady.io) and CRON_SECRET (must match the
+# Cloady env var). Cloady's edge gateway rejects an empty JSON body with 400 invalid_request, so the
+# POST must carry a real (empty) object via -d '{}'.
 name: cron-tick
 
 on:
   schedule:
-    # Hourly, but deliberately NOT at minute 0: GitHub calls the start of every hour a high-load
-    # time for scheduled runs, where queued jobs can be delayed or dropped. Our ":00" schedule never
-    # fired once. Minute 7 keeps the hourly cadence the one-shot worker needs (collection every min,
-    # content.sweep */5, reports.compose 0,30) while staying off the load spike. Times are UTC.
-    # Hourly keeps monthly CPU well inside Cloady's 4 CPU-hour free-tier cap.
+    # Backup cadence only; the resident API's self-tick is the real scheduler. Kept off minute 0
+    # (GitHub's high-load window) and at :07 so a rare successful run does not bunch up with the
+    # primary. Times are UTC. One tick/hour stays well inside Cloady's 4 CPU-hour free-tier cap.
     - cron: "7 * * * *"
   workflow_dispatch:
 
