@@ -2,11 +2,11 @@
 // quotas). Protected by CRON_SECRET; an external scheduler (e.g. GitHub Actions) calls it. Runs at
 // most one tick at a time; the spawned process drains its own queues and exits.
 import { spawn } from "node:child_process";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { REPO_ROOT } from "@aihot/backend/config";
+import { REPO_ROOT, credential } from "@aihot/backend/config";
 import { assertSupportedConfig } from "@aihot/backend/sources/config-keys";
 import { sql } from "@aihot/backend/db";
 import { logError } from "@aihot/backend/lib/log-error";
@@ -86,7 +86,7 @@ export function registerCronTick(app: FastifyInstance) {
     const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
     const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
     const windowStart = new Date(windowEnd.getTime() - 86400000);
-    const [articles, publications, reports, queue, judged, reasons, windowJudged, topScored] = await Promise.all([
+    const [articles, publications, reports, queue, judged, reasons, windowJudged, topScored, receipts, attempts] = await Promise.all([
       sql<{ state: string; error: string; n: number }[]>`
         SELECT coalesce(processing_state, '-') AS state, left(coalesce(processing_error, ''), 160) AS error,
                count(*)::int AS n FROM articles GROUP BY 1, 2 ORDER BY 3 DESC`,
@@ -120,12 +120,33 @@ export function registerCronTick(app: FastifyInstance) {
         WHERE p.timeline_at >= ${windowStart} AND p.timeline_at < ${windowEnd}
           AND NOT p.backfill AND p.score IS NOT NULL
         ORDER BY p.score DESC NULLS LAST LIMIT 12`,
+      sql<{ service: string; model: string | null; purpose: string; status: string; n: number;
+            attempt_sum: number; latest: Date | null }[]>`
+        SELECT service, model, purpose, status, count(*)::int AS n,
+               coalesce(sum(attempts), 0)::int AS attempt_sum, max(received_at) AS latest
+        FROM receipts GROUP BY 1, 2, 3, 4 ORDER BY n DESC, 1, 2, 3 LIMIT 40`,
+      sql<{ service: string; model: string | null; status: string; n: number;
+            min_latency: number | null; max_latency: number | null; error: string; latest: Date | null }[]>`
+        SELECT service, model, status, count(*)::int AS n,
+               min(latency_ms)::int AS min_latency, max(latency_ms)::int AS max_latency,
+               left(coalesce(max(error), ''), 200) AS error, max(started_at) AS latest
+        FROM receipt_attempts GROUP BY 1, 2, 3 ORDER BY n DESC, 1, 2, 3 LIMIT 40`,
     ]);
+    const key = credential("models", "LLM_API_KEY");
     return reply.header("Cache-Control", "no-store").send({
       ok: true, now: new Date().toISOString(), beijing: `${today} ${beijingTime(new Date())}`,
       editionTimes: EDITION_TIMES, dueDaily: due, windowStart: windowStart.toISOString(), windowEnd: windowEnd.toISOString(),
       judgedPublications: judged[0]?.n ?? 0, judgedInWindow: windowJudged[0]?.n ?? 0,
       backfillReasons: reasons, topScored,
+      llm: {
+        configured: Boolean(key),
+        keyFingerprint: key ? createHash("sha256").update(key).digest("hex").slice(0, 12) : null,
+        keyLength: key?.length ?? 0,
+        baseUrl: process.env.LLM_BASE_URL ?? null,
+        model: process.env.LLM_MODEL ?? null,
+        modelCallsEnabled: process.env.MODEL_CALLS_ENABLED ?? null,
+      },
+      receipts, receiptAttempts: attempts,
       articles, publications, reports, queue,
     });
   });
