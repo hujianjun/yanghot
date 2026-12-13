@@ -86,7 +86,7 @@ export function registerCronTick(app: FastifyInstance) {
     const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
     const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
     const windowStart = new Date(windowEnd.getTime() - 86400000);
-    const [articles, publications, reports, queue, judged, reasons, windowJudged] = await Promise.all([
+    const [articles, publications, reports, queue, judged, reasons, windowJudged, topScored] = await Promise.all([
       sql<{ state: string; error: string; n: number }[]>`
         SELECT coalesce(processing_state, '-') AS state, left(coalesce(processing_error, ''), 160) AS error,
                count(*)::int AS n FROM articles GROUP BY 1, 2 ORDER BY 3 DESC`,
@@ -107,12 +107,25 @@ export function registerCronTick(app: FastifyInstance) {
         SELECT count(*)::int AS n FROM publications p
         WHERE p.visibility = 'public' AND p.eligible AND p.score IS NOT NULL AND NOT p.backfill
           AND p.timeline_at >= ${windowStart} AND p.timeline_at < ${windowEnd}`,
+      sql<{ article_id: string; score: number; selected: boolean; candidate: boolean; judged_selected: boolean | null;
+            judged_threshold: number | null; state: string; grouping: string; adds_value: boolean | null }[]>`
+        SELECT p.article_id, p.score, p.selected, p.selection_candidate AS candidate,
+               an.selected AS judged_selected, (an.output->>'threshold')::numeric AS judged_threshold,
+               a.processing_state AS state, a.grouping_status AS grouping, a.selection_adds_value AS adds_value
+        FROM publications p JOIN articles a ON a.id = p.article_id
+        LEFT JOIN LATERAL (
+          SELECT selected, output FROM analyses x
+          WHERE x.article_id = a.id AND x.input_revision = a.revision ORDER BY id DESC LIMIT 1
+        ) an ON true
+        WHERE p.timeline_at >= ${windowStart} AND p.timeline_at < ${windowEnd}
+          AND NOT p.backfill AND p.score IS NOT NULL
+        ORDER BY p.score DESC NULLS LAST LIMIT 12`,
     ]);
     return reply.header("Cache-Control", "no-store").send({
       ok: true, now: new Date().toISOString(), beijing: `${today} ${beijingTime(new Date())}`,
       editionTimes: EDITION_TIMES, dueDaily: due, windowStart: windowStart.toISOString(), windowEnd: windowEnd.toISOString(),
       judgedPublications: judged[0]?.n ?? 0, judgedInWindow: windowJudged[0]?.n ?? 0,
-      backfillReasons: reasons,
+      backfillReasons: reasons, topScored,
       articles, publications, reports, queue,
     });
   });
