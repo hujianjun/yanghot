@@ -3,9 +3,11 @@
 // most one tick at a time; the spawned process drains its own queues and exits.
 import { spawn } from "node:child_process";
 import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { REPO_ROOT } from "@aihot/backend/config";
+import { assertSupportedConfig } from "@aihot/backend/sources/config-keys";
 import { sql } from "@aihot/backend/db";
 import { logError } from "@aihot/backend/lib/log-error";
 import { EDITION_TIMES } from "@aihot/site";
@@ -147,5 +149,73 @@ export function registerCronTick(app: FastifyInstance) {
     } catch (error) {
       return reply.code(500).header("Cache-Control", "no-store").send({ ok: false, error: String(error) });
     }
+  });
+
+  /**
+   * Push the industry pack's source list into a running deployment. seed.ts uses ON CONFLICT DO
+   * NOTHING, so editing industry/sources.json alone never changes an existing app. Each configured
+   * source is upserted in place, configured-away ones are disabled, and next_fetch_at is pulled to
+   * now() so the next one-shot tick collects them immediately.
+   *
+   * `firstImport` (default) clears each cursor: every source then takes only the newest
+   * `_aihot.initialBackfillLimit` entries on that run, which keeps a rate-limited free LLM from being
+   * flooded by a whole day of Google News. Those articles arrive as first-import backfill and are
+   * turned into news by /api/internal/promote-first-import. With `firstImport: false` a newly added
+   * source is marked initialized instead, so its fresh entries are news right away.
+   */
+  app.post("/api/internal/sync-sources", async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
+    interface SeedSource {
+      id: string;
+      name: string;
+      kind: "rss" | "web_list" | "json_list" | "x_search" | "mp_account" | "external";
+      config: Record<string, unknown>;
+      tier?: string;
+      participation_mode?: string;
+      interval_minutes?: number;
+      tags?: string[];
+      site_fulltext?: boolean;
+      syndicate_fulltext?: boolean;
+    }
+    const body = (req.body ?? {}) as { firstImport?: boolean };
+    const firstImport = body.firstImport !== false;
+    let sources: SeedSource[];
+    try {
+      const pack = JSON.parse(readFileSync(path.join(REPO_ROOT, "industry/sources.json"), "utf8")) as { sources: SeedSource[] };
+      sources = pack.sources;
+      for (const s of sources) assertSupportedConfig(s.kind, s.config);
+    } catch (error) {
+      return reply.code(400).header("Cache-Control", "no-store").send({ ok: false, error: String(error) });
+    }
+    const ids = sources.map((s) => s.id);
+    for (const s of sources) {
+      await sql`
+        INSERT INTO sources (id, name, kind, config, tier, participation_mode, interval_minutes, tags,
+                             site_fulltext, syndicate_fulltext, enabled, cursor, next_fetch_at)
+        VALUES (${s.id}, ${s.name}, ${s.kind}, ${sql.json(s.config as never)}, ${s.tier ?? "T2"},
+                ${s.participation_mode ?? "editorial"}, ${s.interval_minutes ?? 60}, ${s.tags ?? []},
+                ${s.site_fulltext ?? false}, ${s.syndicate_fulltext ?? false}, true, '{}'::jsonb, now())
+        ON CONFLICT (id) DO UPDATE SET
+          name = EXCLUDED.name, kind = EXCLUDED.kind, config = EXCLUDED.config, tier = EXCLUDED.tier,
+          participation_mode = EXCLUDED.participation_mode, interval_minutes = EXCLUDED.interval_minutes,
+          tags = EXCLUDED.tags, site_fulltext = EXCLUDED.site_fulltext,
+          syndicate_fulltext = EXCLUDED.syndicate_fulltext, enabled = true,
+          fail_count = 0, health = 'ok', last_error = NULL,
+          next_fetch_at = now(), updated_at = now()`;
+    }
+    if (firstImport) await sql`UPDATE sources SET cursor = '{}'::jsonb WHERE id = ANY(${ids}::text[])`;
+    else await sql`UPDATE sources
+      SET cursor = coalesce(cursor, '{}'::jsonb) || jsonb_build_object('initializedAt', ${new Date().toISOString()}::text)
+      WHERE id = ANY(${ids}::text[]) AND cursor->>'initializedAt' IS NULL`;
+    const disabled = await sql<{ id: string }[]>`
+      UPDATE sources SET enabled = false, health = 'paused', next_fetch_at = NULL, updated_at = now()
+      WHERE enabled AND NOT (id = ANY(${ids}::text[])) RETURNING id`;
+    const live = await sql<{ id: string; name: string; feed: string; next: Date | null; initialized: boolean }[]>`
+      SELECT id, name, config->>'feedUrl' AS feed, next_fetch_at AS next,
+             (cursor->>'initializedAt' IS NOT NULL) AS initialized
+      FROM sources WHERE id = ANY(${ids}::text[]) ORDER BY id`;
+    return reply.header("Cache-Control", "no-store").send({
+      ok: true, synced: ids.length, firstImport, disabled: disabled.map((d) => d.id), sources: live,
+    });
   });
 }

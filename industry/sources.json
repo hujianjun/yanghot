@@ -1,13 +1,19 @@
 {
-  "$comment": "按摩养生行业示范信源：首次启动时导入（scripts/seed.ts），已存在的不会被覆盖。之后在后台/运维脚本里新建、修改和暂停。Google News 关键词订阅负责宽召回，39健康与政府网提供行业与政策线索。",
+  "$comment": "养界HOT 实时信源：Google News RSS 用 when:1d/2d/7d 强制只返回近期报道，中新网健康 RSS 提供当日健康资讯。sortByPublishedAt 让首轮导入取最新的 N 条；ingestNoiseFilter 是行业词白名单，挡掉汽车按摩座椅之类的无关新闻；publishedAfter 是固定发布下限，防止轮询把历史稿当新闻收进来。首次启动时导入（scripts/seed.ts），已存在的不会被覆盖；运维改源用 POST /api/internal/sync-sources。",
   "sources": [
     {
       "id": "news-cn-massage",
-      "name": "按摩推拿行业新闻",
+      "name": "按摩 · 足浴 · 推拿（24小时）",
       "kind": "rss",
       "config": {
-        "feedUrl": "https://news.google.com/rss/search?q=%E6%8C%89%E6%91%A9+%E6%8E%A8%E6%8B%BF+%E8%A1%8C%E4%B8%9A&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
-        "_aihot": { "initialBackfillLimit": 6 }
+        "feedUrl": "https://news.google.com/rss/search?q=%E6%8C%89%E6%91%A9%20OR%20%E8%B6%B3%E6%B5%B4%20OR%20%E6%8E%A8%E6%8B%BF%20when%3A1d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "亚健康", "大健康", "massage", "wellness", "therapy"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 10 }
       },
       "tier": "T2",
       "participation_mode": "editorial",
@@ -18,41 +24,38 @@
     },
     {
       "id": "news-cn-foot",
-      "name": "足浴足疗保健新闻",
+      "name": "保健按摩服务动态",
       "kind": "rss",
       "config": {
-        "feedUrl": "https://news.google.com/rss/search?q=%E8%B6%B3%E6%B5%B4+%E8%B6%B3%E7%96%97+%E4%BF%9D%E5%81%A5+%E8%A1%8C%E4%B8%9A&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
-        "_aihot": { "initialBackfillLimit": 6 }
+        "feedUrl": "https://news.google.com/rss/search?q=%E4%BF%9D%E5%81%A5%20%E6%8C%89%E6%91%A9%20%E6%9C%8D%E5%8A%A1%20when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "亚健康", "大健康", "massage", "wellness", "therapy"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 8 }
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 60,
+      "interval_minutes": 120,
       "tags": ["新闻", "足浴"],
       "site_fulltext": false,
       "syndicate_fulltext": false
     },
     {
       "id": "news-cn-policy",
-      "name": "中医养生政策与标准新闻",
+      "name": "康养产业动态",
       "kind": "rss",
       "config": {
-        "feedUrl": "https://news.google.com/rss/search?q=%E4%B8%AD%E5%8C%BB+%E5%85%BB%E7%94%9F+%E6%8E%A8%E6%8B%BF+%E6%94%BF%E7%AD%96+%E6%A0%87%E5%87%86&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
-        "_aihot": { "initialBackfillLimit": 6 }
-      },
-      "tier": "T2",
-      "participation_mode": "editorial",
-      "interval_minutes": 120,
-      "tags": ["政策", "中医养生"],
-      "site_fulltext": false,
-      "syndicate_fulltext": false
-    },
-    {
-      "id": "news-cn-wellness",
-      "name": "康养与养生消费新闻",
-      "kind": "rss",
-      "config": {
-        "feedUrl": "https://news.google.com/rss/search?q=%E5%BA%B7%E5%85%BB+%E4%BA%A7%E4%B8%9A+%E5%85%BB%E7%94%9F+%E4%BF%9D%E5%81%A5+%E6%B6%88%E8%B4%B9&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
-        "_aihot": { "initialBackfillLimit": 6 }
+        "feedUrl": "https://news.google.com/rss/search?q=%E5%BA%B7%E5%85%BB%20%E4%BA%A7%E4%B8%9A%20when%3A1d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "亚健康", "大健康", "养老", "massage", "wellness", "therapy"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 8 }
       },
       "tier": "T2",
       "participation_mode": "editorial",
@@ -62,11 +65,38 @@
       "syndicate_fulltext": false
     },
     {
-      "id": "news-en-massage",
-      "name": "Massage Therapy & Wellness",
+      "id": "news-cn-wellness",
+      "name": "健康服务业与养生消费",
       "kind": "rss",
       "config": {
-        "feedUrl": "https://news.google.com/rss/search?q=massage+therapy+wellness+industry&hl=en-US&gl=US&ceid=US%3Aen",
+        "feedUrl": "https://news.google.com/rss/search?q=%E5%81%A5%E5%BA%B7%20%E6%9C%8D%E5%8A%A1%E4%B8%9A%20when%3A1d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "亚健康", "大健康", "健康服务", "massage", "wellness", "therapy"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 8 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 60,
+      "tags": ["新闻", "康养"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "news-en-massage",
+      "name": "Massage Therapy & Wellness (EN)",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=massage%20therapy%20when%3A1d&hl=en-US&gl=US&ceid=US%3Aen",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["massage", "wellness", "therapy", "spa", "acupuncture", "bodywork", "按摩", "养生"],
+          "dropMarkers": [""]
+        },
         "_aihot": { "initialBackfillLimit": 6 }
       },
       "tier": "T2",
@@ -78,31 +108,64 @@
     },
     {
       "id": "rss-39-health-care",
-      "name": "39健康网 · 保健养生",
+      "name": "中新网 · 健康",
       "kind": "rss",
       "config": {
-        "feedUrl": "http://care.39.net/rss.xml",
-        "_aihot": { "initialBackfillLimit": 6 }
+        "feedUrl": "https://www.chinanews.com.cn/rss/health.xml",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "亚健康", "大健康", "健康服务", "中医药"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 8 }
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 180,
+      "interval_minutes": 120,
       "tags": ["健康科普"],
       "site_fulltext": false,
       "syndicate_fulltext": false
     },
     {
       "id": "rss-gov-china",
-      "name": "中国政府网 · 原创推荐",
+      "name": "中医养生服务动态",
       "kind": "rss",
       "config": {
-        "feedUrl": "http://www.gov.cn/pushinfo/v150203/rss.xml",
-        "_aihot": { "initialBackfillLimit": 4 }
+        "feedUrl": "https://news.google.com/rss/search?q=%E4%B8%AD%E5%8C%BB%20%E5%85%BB%E7%94%9F%20%E6%9C%8D%E5%8A%A1%20when%3A2d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "亚健康", "大健康", "中医药", "massage", "wellness", "therapy"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 8 }
       },
-      "tier": "T1",
+      "tier": "T2",
       "participation_mode": "editorial",
       "interval_minutes": 120,
-      "tags": ["政策"],
+      "tags": ["政策", "中医养生"],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "news-cn-tuina",
+      "name": "推拿与康复理疗",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://news.google.com/rss/search?q=%E6%8E%A8%E6%8B%BF%20%E7%90%86%E7%96%97%20when%3A2d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans",
+        "sortByPublishedAt": true,
+        "publishedAfter": "2026-12-11T00:00:00.000Z",
+        "ingestNoiseFilter": {
+          "keepIfMatches": ["按摩", "推拿", "足浴", "足疗", "spa", "养生", "中医", "康养", "理疗", "保健", "艾灸", "针灸", "中医药", "massage", "wellness", "therapy"],
+          "dropMarkers": [""]
+        },
+        "_aihot": { "initialBackfillLimit": 6 }
+      },
+      "tier": "T2",
+      "participation_mode": "editorial",
+      "interval_minutes": 120,
+      "tags": ["新闻", "按摩"],
       "site_fulltext": false,
       "syndicate_fulltext": false
     }
