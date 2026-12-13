@@ -6,7 +6,7 @@ Usage:
     python deploy/cloady/deploy-via-api.py                  # deploy
     python deploy/cloady/deploy-via-api.py --redeploy       # redeploy existing app
 
-Reads `cloadyApiKey` (and optional `zhipuApiKey`) from ../../../.secrets.json.
+Reads `cloadyApiKey` (and `bigmodelApiKey`, falling back to legacy `zhipuApiKey`) from ../../../.secrets.json.
 Safety: every create call sends `price: 0`. If Cloady would bill anything, it
 answers 409 price_changed and creates nothing, so this script can never spend money.
 """
@@ -135,7 +135,7 @@ def build_values(cfg: dict) -> dict:
         "IMG_PROXY_SIGN_SECRET": secrets.token_urlsafe(32),
         "CRON_SECRET": secrets.token_urlsafe(32),
         "LLM_BASE_URL": "https://open.bigmodel.cn/api/paas/v4",
-        "LLM_API_KEY": cfg.get("zhipuApiKey", ""),
+        "LLM_API_KEY": cfg.get("bigmodelApiKey") or cfg.get("zhipuApiKey", ""),
         "LLM_MODEL": "glm-4.5-flash",
         # GLM-4.5-Flash thinks by default (slow / times out); disable it explicitly.
         "LLM_EXTRA_JSON": '{"thinking":{"type":"disabled"}}',
@@ -178,14 +178,14 @@ def main():
     existing = [s for s in ws.get("services", []) if s.get("slug") == args.name]
     if args.check:
         print("preflight done; no changes made. existing app:", bool(existing))
-        if not cfg.get("zhipuApiKey"):
-            print("NOTE: zhipuApiKey not set -> LLM_API_KEY will be empty; "
+        if not (cfg.get("bigmodelApiKey") or cfg.get("zhipuApiKey")):
+            print("NOTE: bigmodelApiKey/zhipuApiKey not set -> LLM_API_KEY will be empty; "
                   "site starts but content generation stays idle until you fill it and redeploy.")
         return
 
     values = build_values(cfg)
     if not values["LLM_API_KEY"]:
-        print("!! zhipuApiKey missing: deploying without LLM_API_KEY (framework runs, no content yet)")
+        print("!! bigmodelApiKey/zhipuApiKey missing: deploying without LLM_API_KEY (framework runs, no content yet)")
 
     if existing and not args.redeploy:
         print("app already exists; use --redeploy to refresh it")
