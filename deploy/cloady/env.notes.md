@@ -16,7 +16,7 @@ SITE_URL=https://yanghot-z49xrf9w-hujianjun.cloady.io
 
 # 智谱 GLM-4.5-Flash：永久免费，国内直连
 LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4
-LLM_API_KEY=<智谱控制台 API Key>
+LLM_API_KEY=<.secrets.json 的 bigmodelApiKey（bigmodel.cn 控制台）>
 LLM_MODEL=glm-4.5-flash
 # 默认会先思考，很慢甚至超时，必须关掉
 LLM_EXTRA_JSON={"thinking":{"type":"disabled"}}
@@ -67,12 +67,29 @@ curl -X POST "$URL/api/internal/promote-first-import" -H "x-cron-secret: $SECRET
 curl -X POST "$URL/api/internal/compose-reports" -H "x-cron-secret: $SECRET" -d '{}'
 ```
 
+## 当前 API Key 与换 key 流程
+
+2026-12-13 起线上 `LLM_API_KEY` 使用 `.secrets.json` 的 `bigmodelApiKey`（指纹 `2df369abe9aa`），
+旧 `zhipuApiKey`（`eaa2ca30d343`）仅作 fallback。`deploy-via-api.py` 的 `build_values()` 已改为
+`cfg.get("bigmodelApiKey") or cfg.get("zhipuApiKey", "")`，所以以后全新部署也会用新的那把。
+
+**改本地 `.secrets.json` 不会同步到已部署应用**：Cloady vars 是部署时一次性写入的，
+`/redeploy` 只复用同一批 vars。换 key 要 `PATCH /api/workspaces/hujianjun/apps/yanghot/vars/{id}`
+（`{"value":"<新 key>"}`，保持 `isSecret=true`），再 `POST .../redeploy` 让环境变量重新注入容器。
+
+智谱系两个控制台的 key 通用但统计不互通：线上走 `open.bigmodel.cn/api/paas/v4`，
+Z.ai / GLM Coding Plan 控制台的 `Last used` 不反映这个端点的调用（曾两把 key 都显示
+`Not used`，但数据库里有 200+ 条 `received` 记账）。查用量要去 bigmodel.cn 开放平台控制台，
+按 `glm-4.5-flash` 和日期筛选，不要用 `Last used` 判断。
+
 其它运维端点：
 
 - `GET /api/internal/diag`：文章/发布物/期刊/队列分组、当期窗口、backfill 原因、
   `judgedInWindow`（能否成刊的判据），以及 `topScored`（窗口内高分文章的
   `selected` / `selection_candidate` / `judged_selected` / `judged_threshold` /
-  `grouping` / `adds_value`，排查"打了分却没入选"用）。
+  `grouping` / `adds_value`，排查"打了分却没入选"用）；`llm`（`keyFingerprint` 为
+  key 的 sha256 前 12 位、baseUrl、model、modelCallsEnabled）、`receipts` / `receiptAttempts`
+  （真实发出的模型请求记账，`received` 计数排除了缓存复用，可用来核实 key 是否真的在调）。
 - `POST /api/internal/sync-sources`：把 `industry/sources.json` 推到运行中的数据库
   （`seed.ts` 是 `ON CONFLICT DO NOTHING`，只改文件不会生效）。同时把不在配置里的旧源禁用、
   `next_fetch_at` 拉到 now() 让下一轮立即采集。默认 `firstImport` 清空 cursor，每个源按
