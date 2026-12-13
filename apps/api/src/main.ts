@@ -9,6 +9,7 @@ import { startWorkerWatchdog } from "@aihot/backend/operations/watch";
 import { closeSearchIndex } from "@aihot/backend/publication/search-index";
 import { buildApp } from "./app.ts";
 import { hasWebBuild } from "./http/web.ts";
+import { startSelfTick } from "./self-tick.ts";
 
 // Bound request queries and abandoned transactions so a slow query cannot wedge the API pool.
 setDbSessionTimeouts({ statementTimeoutMs: 30_000, idleInTransactionTimeoutMs: 60_000 });
@@ -35,6 +36,9 @@ if (process.env.SITE_URL) {
 }
 startHeartbeat(`api:${config.apiPort}`);
 startWorkerWatchdog();
+// Free-tier deployments have no resident worker: drive the one-shot tick from this resident API
+// process, since GitHub Actions' scheduled runs are unreliable for this repo.
+startSelfTick();
 
 process.on("unhandledRejection", (reason) => {
   console.error(JSON.stringify({ level: "error", msg: "unhandled rejection", err: logError(reason) }));

@@ -1,7 +1,17 @@
 # Cloady 部署环境变量（在 Cloady UI → Settings → Environment 填写）
 
-免费档部署 `api + db`，无常驻 worker。worker 任务由 GitHub Actions 每小时触发
-`POST /api/internal/cron-tick` 执行 one-shot 脚本。
+免费档部署 `api + db`，无常驻 worker。one-shot worker 的定时触发来源有两路，都打同一个
+受保护的 `POST /api/internal/cron-tick`：
+
+1. **主：API 进程内置定时器**（`apps/api/src/self-tick.ts`）。API 是常驻的，每分钟检查一次
+   `settings` 里的 `scheduler.selftick.lastAt`，距上次约 55 分钟就自调用该端点。用 DB advisory
+   lock + 事务内读写时间戳去重，API 重启或部署期间双进程 overlap 都不会漏一轮/跑两轮；端点自身的
+   busy 锁（409）挡住与备份路径的并发。这样不再依赖 GitHub Actions 的 `schedule`。
+2. **备：GitHub Actions**（`.github/workflows/cron-tick.yml`，`7 * * * *`）。实测本仓库的 Actions
+   `schedule` 会被平台整个丢弃（2026-12-13 连续 7 小时 0 次触发），故降级为备份；手动 `workflow_dispatch`
+   一直正常。
+
+两路的 `x-cron-secret` 都取这里的 `CRON_SECRET`。
 
 必填（其中 LLM_API_KEY / CRON_SECRET 请标为 secret）：
 
@@ -55,7 +65,8 @@ CRON_SECRET=<随机 32+ 字符>
 ## 出刊时间与首期日报
 
 `site/site.ts` 里 `EDITION_TIMES.daily = "19:00"`（北京时间）；`reports.compose` 每半点检查一次，
-GitHub Actions 每小时整点触发，UTC 11:00 = 北京 19:00 正好覆盖出刊点。
+内置定时器约每小时触发一次 one-shot（首轮在 API 启动 10 秒后），任意整点附近都能覆盖出刊点；
+日报真正生成仍由窗口到期的 `composeDueReports` 决定，不依赖某个精确分钟。
 
 新站首次导入会把所有文章标成 `first-import` backfill，日报按设计排除回填材料。
 要生成第一份日报，用（均受 `CRON_SECRET` 保护）：
@@ -111,7 +122,9 @@ Z.ai / GLM Coding Plan 控制台的 `Last used` 不反映这个端点的调用�
 （`periodReports` / `missedFacts`）只认精选或多源热度信号，本站没有社交热度源。改门槛后要跑
 `rescore-window` + 一轮 cron-tick + `recompose-daily` 才会反映到已出刊的日报上。
 
-GitHub Actions 需要在仓库 Settings → Secrets 配两项：
+GitHub Actions（备份路径）需要在仓库 Settings → Secrets 配两项：
 
 - `CLOADY_APP_URL`：部署后的 `https://<app>.<code>-<workspace>.cloady.io`
 - `CRON_SECRET`：与上面相同
+
+主路径 self-tick 不需要这两项：它走 `127.0.0.1` 自调用，密钥直接用本应用的环境变量。
