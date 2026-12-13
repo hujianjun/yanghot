@@ -70,9 +70,29 @@ curl -X POST "$URL/api/internal/compose-reports" -H "x-cron-secret: $SECRET" -d 
 其它运维端点：
 
 - `GET /api/internal/diag`：文章/发布物/期刊/队列分组、当期窗口、backfill 原因、
-  `judgedInWindow`（能否成刊的判据）。
+  `judgedInWindow`（能否成刊的判据），以及 `topScored`（窗口内高分文章的
+  `selected` / `selection_candidate` / `judged_selected` / `judged_threshold` /
+  `grouping` / `adds_value`，排查"打了分却没入选"用）。
+- `POST /api/internal/sync-sources`：把 `industry/sources.json` 推到运行中的数据库
+  （`seed.ts` 是 `ON CONFLICT DO NOTHING`，只改文件不会生效）。同时把不在配置里的旧源禁用、
+  `next_fetch_at` 拉到 now() 让下一轮立即采集。默认 `firstImport` 清空 cursor，每个源按
+  `_aihot.initialBackfillLimit` 只取最新的 N 条，避免免费模型被整天的资讯打爆。
+- `POST /api/internal/rescore-window`：改了 `industry/selection.ts` 的门槛后，把当期窗口内
+  分数接近门槛的文章放回 `processing_state='new'` 重新判定（保留 attempt tag 以复用模型输出）。
+- `POST /api/internal/recompose-daily`（可带 `{"date":"YYYY-MM-DD"}`）：重写已出刊的日报并留 revision。
 - `POST /api/internal/cron-tick` 带 `{"resetBackoff":true}`：清掉因 429 卡住的退避计时。
 - `GET /api/internal/cron-tick`：当前是否有一轮在跑。
+
+## 实时信源与精选门槛
+
+`industry/sources.json` 的 8 个源都用 Google News RSS 的 `when:1d/2d/7d` 或中新网健康 RSS，
+并带 `sortByPublishedAt`、`publishedAfter`、`ingestNoiseFilter` 行业词白名单。原先按相关度排序的
+关键词订阅返回的是 2021–2025 年旧稿，39健康 RSS 的 pubDate 还是模板占位符，日报因此长期空刊。
+
+`industry/selection.ts` 的 `thresholds.T2` 由原版 76 校准到 **45**：本行业评分提示词打出的分数
+整体偏低（多数 30 分，高分约 60 分），沿用 76 会让任何新报道都无法入选精选，而日报条目
+（`periodReports` / `missedFacts`）只认精选或多源热度信号，本站没有社交热度源。改门槛后要跑
+`rescore-window` + 一轮 cron-tick + `recompose-daily` 才会反映到已出刊的日报上。
 
 GitHub Actions 需要在仓库 Settings → Secrets 配两项：
 
