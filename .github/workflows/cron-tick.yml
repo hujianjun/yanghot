@@ -7,9 +7,12 @@ name: cron-tick
 
 on:
   schedule:
-    # Hourly at minute 0: matches collection (every min), content.sweep (*/5), reports.compose (0,30).
+    # Hourly, but deliberately NOT at minute 0: GitHub calls the start of every hour a high-load
+    # time for scheduled runs, where queued jobs can be delayed or dropped. Our ":00" schedule never
+    # fired once. Minute 7 keeps the hourly cadence the one-shot worker needs (collection every min,
+    # content.sweep */5, reports.compose 0,30) while staying off the load spike. Times are UTC.
     # Hourly keeps monthly CPU well inside Cloady's 4 CPU-hour free-tier cap.
-    - cron: "0 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 concurrency:

@@ -6,12 +6,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { REPO_ROOT, credential } from "@aihot/backend/config";
+import { REPO_ROOT, credential, modelCallsEnabled } from "@aihot/backend/config";
 import { assertSupportedConfig } from "@aihot/backend/sources/config-keys";
 import { sql } from "@aihot/backend/db";
 import { logError } from "@aihot/backend/lib/log-error";
 import { EDITION_TIMES } from "@aihot/site";
-import { beijingDate, beijingTime } from "@aihot/contracts/time";
+import { addDays, beijingAt, beijingDate, beijingTime } from "@aihot/contracts/time";
 import { composeDaily, composeDueReports } from "@aihot/backend/reports/compose";
 
 const PLACEHOLDER = /^(|changeme|change-me|placeholder|xxx+|todo|test|dev|your[-_]?token.*)$/i;
@@ -83,8 +83,8 @@ export function registerCronTick(app: FastifyInstance) {
   app.get("/api/internal/diag", async (req: FastifyRequest, reply: FastifyReply) => {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
     const today = beijingDate(new Date());
-    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
-    const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : addDays(today, -1);
+    const windowEnd = beijingAt(due, EDITION_TIMES.daily);
     const windowStart = new Date(windowEnd.getTime() - 86400000);
     const [articles, publications, reports, queue, judged, reasons, windowJudged, topScored, receipts, attempts] = await Promise.all([
       sql<{ state: string; error: string; n: number }[]>`
@@ -144,7 +144,7 @@ export function registerCronTick(app: FastifyInstance) {
         keyLength: key?.length ?? 0,
         baseUrl: process.env.LLM_BASE_URL ?? null,
         model: process.env.LLM_MODEL ?? null,
-        modelCallsEnabled: process.env.MODEL_CALLS_ENABLED ?? null,
+        modelCallsEnabled: modelCallsEnabled(),
       },
       receipts, receiptAttempts: attempts,
       articles, publications, reports, queue,
@@ -160,8 +160,8 @@ export function registerCronTick(app: FastifyInstance) {
   app.post("/api/internal/promote-first-import", async (req: FastifyRequest, reply: FastifyReply) => {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
     const today = beijingDate(new Date());
-    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
-    const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : addDays(today, -1);
+    const windowEnd = beijingAt(due, EDITION_TIMES.daily);
     const windowStart = new Date(windowEnd.getTime() - 86400000);
     const promoted = await sql<{ id: string }[]>`
       UPDATE articles SET backfill = false, backfill_reason = NULL
@@ -194,8 +194,8 @@ export function registerCronTick(app: FastifyInstance) {
   app.post("/api/internal/rescore-window", async (req: FastifyRequest, reply: FastifyReply) => {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
     const today = beijingDate(new Date());
-    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
-    const windowEnd = new Date(`${due}T${EDITION_TIMES.daily}:00+08:00`);
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : addDays(today, -1);
+    const windowEnd = beijingAt(due, EDITION_TIMES.daily);
     const windowStart = new Date(windowEnd.getTime() - 86400000);
     const floor = Number((req.body as { minScore?: number } | undefined)?.minScore ?? 50);
     const rows = await sql<{ article_id: string; score: number }[]>`
@@ -217,7 +217,7 @@ export function registerCronTick(app: FastifyInstance) {
     if (!authorized(req)) return reply.code(401).header("Cache-Control", "no-store").send("Unauthorized");
     const body = (req.body ?? {}) as { date?: string; reason?: string };
     const today = beijingDate(new Date());
-    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+    const due = beijingTime(new Date()) >= EDITION_TIMES.daily ? today : addDays(today, -1);
     const date = body.date ?? due;
     try {
       return reply.header("Cache-Control", "no-store").send({ ok: true, ...(await composeDaily(date, body.reason ?? "manual-rescore")) });
